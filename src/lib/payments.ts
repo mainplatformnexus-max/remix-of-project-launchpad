@@ -450,3 +450,14 @@ export async function syncPayPalPayment(txId: string): Promise<SyncResult> {
   forgetTx();
   return { status: "completed", message: "Payment confirmed" };
 }
+
+/** Select custom card checkout without creating a hosted Whop session. */
+export async function startCustomCard(tx: Row) {
+  const { getFbAuth } = await import("./firebase");
+  const user = getFbAuth().currentUser;
+  if (!user || user.uid !== tx.user_id) throw new Error("Please sign in to the account that owns this payment.");
+  const { error } = await fdb.from("luo_transactions").update({ method: "card", used_at: nowIso() }).eq("id", String(tx.id));
+  if (error) throw error;
+  rememberCardTx(String(tx.id));
+  return String(tx.id);
+}

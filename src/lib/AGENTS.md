@@ -9,3 +9,4 @@
 - MovieBox web requests send `x-vip-restrict: 0`; with `1` plus a browser User-Agent the API marks 720p/1080p as vipLocked and they get filtered out.
 
 - Payment routing is centralized in payment-routing.ts: customer country/currency selects the provider, and the Railway service verifies Firebase signatures plus explicit administrator UIDs; why: country rules and payout security must hold outside the browser.
+- Custom card checkout uses browser-only Whop Elements hosted fields, server-verified Firebase order ownership and provider idempotency; why: match plan styling without exposing card numbers or permitting anonymous charges.

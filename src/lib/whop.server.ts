@@ -8,7 +8,7 @@ const WHOP_API = "https://api.whop.com/api/v1";
 
 type WhopError = { message?: string };
 
-async function whopCall<T>(path: string, init?: RequestInit): Promise<T> {
+export async function whopCall<T>(path: string, init?: RequestInit): Promise<T> {
   const key = process.env["WHOP_API_KEY_V2"] || paymentKey("WHOP_API_KEY");
   if (!key) throw new Error("Card payments are not configured yet.");
   const res = await fetch(`${WHOP_API}${path}`, {

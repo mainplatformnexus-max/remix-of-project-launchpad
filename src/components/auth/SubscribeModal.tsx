@@ -26,7 +26,7 @@ import {
   syncTransaction,
   type PayPlan,
   startCardCheckout,
-  startCardSession,
+  rememberCardTx,
   syncCardPayment,
   syncPayPalPayment,
 } from "@/lib/payments";
@@ -337,12 +337,12 @@ export function SubscribeModal({
       return;
     }
     if (method === "card") {
-      // Card uses Whop's embedded standard checkout right here — no new tab.
+      // Card uses our custom form with isolated Whop card fields.
       try {
         const tx = await createPaymentIntent({ userId: user.id, plan, method, currency: country.currency, amount: localPrice });
         liveTx.current = tx;
-        const s = await startCardSession(tx, user.email ?? undefined);
-        setCardSession(s.sessionId);
+        rememberCardTx(String(tx.id));
+        setCardSession(String(tx.id));
         setPhase("card");
         setStatus("Tap Pay with card below to pay securely.");
       } catch (err) {
@@ -383,12 +383,12 @@ export function SubscribeModal({
       {open && <div aria-hidden className="fixed inset-0 z-40 bg-background/70 backdrop-blur-sm" />}
       <DialogContent
         onInteractOutside={(e) => e.preventDefault()}
-        className="max-h-[86dvh] w-[calc(100vw-1rem)] max-w-[330px] overflow-hidden rounded-[22px] border-0 bg-[linear-gradient(160deg,oklch(0.98_0.02_20),oklch(0.97_0.03_320)_45%,oklch(0.98_0.03_80))] p-0 text-[oklch(0.28_0.03_320)] shadow-2xl sm:max-w-[760px] sm:rounded-lg">
+        className="max-h-[86dvh] w-[calc(100vw-1rem)] max-w-[330px] overflow-hidden rounded-[22px] border-0 bg-plan-surface bg-plan-gradient p-0 text-plan-foreground shadow-2xl sm:max-w-[760px] sm:rounded-lg">
         <DialogHeader className="sr-only">
           <DialogTitle>Choose your membership</DialogTitle>
         </DialogHeader>
 
-        <div className="flex items-center gap-2.5 bg-[linear-gradient(100deg,oklch(0.95_0.05_10),oklch(0.95_0.05_320))] px-4 py-2.5 sm:gap-3 sm:px-5 sm:py-4">
+        <div className="flex items-center gap-2.5 bg-plan-header px-4 py-2.5 sm:gap-3 sm:px-5 sm:py-4">
           <div className="grid size-8 shrink-0 place-items-center rounded-full bg-white/70 text-[oklch(0.6_0.16_20)] shadow-inner sm:size-10">
             <Crown className="size-4 sm:size-5" />
           </div>

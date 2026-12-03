@@ -26,3 +26,9 @@
 - [x] Test routing, amount limits and backend security; public payment page checked on desktop/mobile.
 - [ ] Verify signed-in dashboard and Whop window (blocked: Firebase user session and live checkout session unavailable).
 - [ ] Connect and verify real payments (blocked: deployed Railway URL and configured credentials required).
+
+## Single Railway function and matching card checkout
+- [x] Deliver only one copy-paste Railway function with configuration notes inside it.
+- [x] Replace the full card embed with custom Whop hosted fields styled to match the floating plan.
+- [x] Bun function starts and rejects anonymous payouts; card ownership/pricing tests pass; desktop/mobile sign-in gate checked.
+- [ ] Verify live custom card fields and payment completion (blocked: Firebase buyer session and configured Whop account required).

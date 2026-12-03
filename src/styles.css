@@ -89,6 +89,12 @@
   --color-app-banner-foreground: var(--app-banner-foreground);
   --color-app-banner-muted: var(--app-banner-muted);
   --color-app-banner-cyan: var(--app-banner-cyan);
+  --color-plan-surface: var(--plan-surface);
+  --color-plan-foreground: var(--plan-foreground);
+  --color-plan-field: var(--plan-field);
+  --color-plan-border: var(--plan-border);
+  --color-plan-accent: var(--plan-accent);
+  --color-plan-button: var(--plan-button);
   --color-paypal-gold: var(--paypal-gold);
   --color-paypal-gold-hover: var(--paypal-gold-hover);
   --color-paypal-navy: var(--paypal-navy);
@@ -99,6 +105,15 @@
 }
 
 :root {
+  --plan-surface: oklch(0.98 0.02 20);
+  --plan-foreground: oklch(0.28 0.03 320);
+  --plan-field: oklch(0.995 0.004 80);
+  --plan-border: oklch(0.87 0.025 320);
+  --plan-accent: oklch(0.6 0.16 20);
+  --plan-button: oklch(0.88 0.11 82);
+  --gradient-plan: linear-gradient(160deg, var(--plan-surface), oklch(0.97 0.03 320) 45%, oklch(0.98 0.03 80));
+  --gradient-plan-header: linear-gradient(100deg, oklch(0.95 0.05 10), oklch(0.95 0.05 320));
+  --gradient-plan-button: linear-gradient(100deg, oklch(0.97 0.05 95), var(--plan-button));
   --app-install: oklch(0.56 0.21 253);
   --app-install-foreground: oklch(0.99 0 0);
   /* Home page floating App Download billboard: deep sharp obsidian dark, zero blur. */
@@ -878,3 +893,7 @@ img { -webkit-user-drag: none; }
   width: 95.948%;
   height: 84.676%;
 }
+
+@utility bg-plan-gradient { background-image: var(--gradient-plan); }
+@utility bg-plan-header { background-image: var(--gradient-plan-header); }
+@utility bg-plan-cta { background-image: var(--gradient-plan-button); }
