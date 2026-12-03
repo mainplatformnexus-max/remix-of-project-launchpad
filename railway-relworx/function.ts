@@ -129,6 +129,7 @@ export function createService(env = process.env, upstream = fetch) {
       const url = new URL(req.url, 'http://localhost');
       if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
       if (req.method === 'GET' && url.pathname === '/health') { reply(200, { success: true, service: 'moviemax-relworx', country: 'UG', configured: Boolean(env.RELWORX_API_KEY && env.RELWORX_ACCOUNT_NO && env.RELWORX_WEBHOOK_KEY) }); return; }
+      if (req.method === 'GET' && url.pathname === '/ip') { const r = await upstream('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(10000) }); reply(200, { success: true, outgoing_ip: (await r.json()).ip, note: 'Give this IP to Relworx to whitelist.' }); return; }
       if (!['GET', 'POST'].includes(req.method)) fail('Method not allowed', 405);
       let body = {};
       if (req.method === 'POST') {
