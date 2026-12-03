@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { saveSetting as savePaymentSetting } from "@/lib/app-settings";
+import { saveSetting as savePaymentSetting, primeSetting } from "@/lib/app-settings";
 import { paymentBackend } from "@/lib/relworx";
 import { Button } from "@/components/ui/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -99,10 +99,11 @@ export function SettingsTab() {
         if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash || url.username || url.password) throw new Error("Enter the Railway HTTPS address without /api.");
         const r = await fetch(`${backend}/health`, { signal: AbortSignal.timeout(15000) });
         const info = await r.json();
-        if (!r.ok || info.service !== "moviemax-relworx" || !info.configured) throw new Error("Complete the Railway Variables and allowed website addresses first.");
+        if (!r.ok || info.service !== "moviemax-relworx" || !info.configured) throw new Error("That Railway address is not ready: set RELWORX_API_KEY, RELWORX_ACCOUNT_NO and RELWORX_WEBHOOK_KEY on Railway first.");
       }
       await saveSetting("endpoints", { ...end, payment_backend_url: backend });
       await savePaymentSetting("payment", { backend_url: backend });
+      primeSetting("payment", { backend_url: backend });
     },
     onSuccess: () => {
       toast.success("Settings saved");
@@ -212,12 +213,7 @@ export function SettingsTab() {
               onChange={(e) => setEnd({ ...end, payment_backend_url: e.target.value })}
             />
           </label>
-          <Button type="button" variant="outline" onClick={async () => {
-            const uid = getFbAuth().currentUser?.uid;
-            if (!uid) return;
-            await navigator.clipboard.writeText(uid);
-            toast.success("Administrator user ID copied for Railway ADMIN_UIDS");
-          }}><Copy className="size-4" /> Copy my administrator ID</Button>
+          <p className="text-[11px] opacity-60">Paste a new Railway address here when the old one expires and press Save settings. It is tested before it is used; leave empty to use the built-in address.</p>
           <p className="break-all text-xs text-muted-foreground">Current Relworx address: {paymentBackend()}</p>
           <label className="flex items-center justify-between gap-3 rounded-2xl bg-white/65 px-4 py-3">
             <span className="flex items-center gap-2 text-[13px] font-semibold">
