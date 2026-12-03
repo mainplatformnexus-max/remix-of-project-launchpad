@@ -10,4 +10,5 @@
 
 - Payment routing is centralized in payment-routing.ts: customer country/currency selects the provider, and the Railway service verifies Firebase signatures plus the main-admin emails in its code; why: country rules and payout security must hold outside the browser.
 - Custom card checkout uses browser-only Whop Elements hosted fields, server-verified Firebase order ownership and provider idempotency; why: match plan styling without exposing card numbers or permitting anonymous charges.
+- Card orders use namespaced rows in the existing subscription table; provider-confirmed activation runs server-side and subscription reads exclude order rows. Why: Firestore quota must not block card checkout or turn pending orders into viewing access.
 - `luo_subscriptions` reads/writes go through `fdb` to Supabase `firebase_subscriptions` via server functions (own rows only, admins all) whenever the site has `DATABASE_SERVICE_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`; the SUPABASE_ prefix is reserved for project secrets); Firestore is only the fallback without it. Why: owner moved subscriptions to Supabase.

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { cardMinorAmount, requireCardOrder } from '@/lib/whop-card.rules';
-const mocks = vi.hoisted(() => ({ verify: vi.fn(), read: vi.fn(), call: vi.fn() }));
+const mocks = vi.hoisted(() => ({ verify: vi.fn(), read: vi.fn(), stored: vi.fn(), call: vi.fn() }));
+vi.mock('@/lib/card-orders.server', () => ({ readStoredCardOrder: mocks.stored }));
 vi.mock('@/lib/r2-upload.server', () => ({ verifyUploader: mocks.verify }));
 vi.mock('@/lib/developer-api', () => ({ fsGet: mocks.read }));
 vi.mock('@/lib/payment-keys.server', () => ({ paymentKey: () => 'biz_test_account' }));
@@ -8,7 +9,13 @@ vi.mock('@/lib/whop.server', () => ({ whopCall: mocks.call, whopTitle: (name: st
 import { confirmCard, prepareCard } from '@/lib/whop-card.server';
 const order = { user_id:'buyer', method:'card', status:'pending', amount:25000, currency:'UGX', plan_name:'1 MONTH', reference:'reference1234' };
 describe('custom Whop card checkout', () => {
-  beforeEach(() => { vi.clearAllMocks(); mocks.verify.mockResolvedValue({uid:'buyer'}); mocks.read.mockResolvedValue(order); mocks.call.mockResolvedValue({id:'pay_test',status:'pending',client_secret:'test-only-client-secret'}); });
+  beforeEach(() => { vi.clearAllMocks(); mocks.stored.mockResolvedValue(null); mocks.verify.mockResolvedValue({uid:'buyer'}); mocks.read.mockResolvedValue(order); mocks.call.mockResolvedValue({id:'pay_test',status:'pending',client_secret:'test-only-client-secret'}); });
+  it('prepares database card orders without reading Firestore during a 429', async () => {
+    mocks.stored.mockResolvedValue(order);
+    mocks.read.mockRejectedValue(new Error('firestore 429'));
+    expect((await prepareCard('signed-test','tx123')).amount).toBe(25000);
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
   it('keeps a UGX 25,000 plan at 25,000 minor units', () => expect(cardMinorAmount(25000,'UGX')).toBe(25000));
   it('converts a USD 12.50 plan to 1,250 minor units', () => expect(cardMinorAmount(12.5,'USD')).toBe(1250));
   it('rejects an order owned by another signed-in user', () => expect(() => requireCardOrder(order,'other')).toThrow('this account'));

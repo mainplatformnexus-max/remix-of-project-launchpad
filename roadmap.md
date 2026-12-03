@@ -1,9 +1,9 @@
 # Tasks
 
 ## Card payment repair
-- [ ] Diagnose and repair the failing secure card setup.
-- [ ] Make the card payment window landscape with side-by-side fields where space allows.
-- [ ] Verify card setup and layout; live payment completion requires a signed-in buyer.
+- [x] Move card order creation, preparation, confirmation and activation to the original database, excluding orders from membership lists.
+- [x] Make the card payment window landscape with side-by-side fields where space allows.
+- [ ] Verify live secure card fields and payment completion (blocked: no Firebase buyer session; standalone Whop probe still shows loading placeholders).
 
 - [x] App download banner restyled to match the MOVIE MAX TV banner (blue + curved circle), 15s timeout kept.
 

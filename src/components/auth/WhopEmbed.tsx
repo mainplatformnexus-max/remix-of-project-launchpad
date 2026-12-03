@@ -69,7 +69,7 @@ export default function WhopEmbed({
       >
         <DialogContent
           onInteractOutside={(e) => e.preventDefault()}
-          className="flex h-[min(88dvh,800px)] w-[calc(100vw-1rem)] max-w-[480px] flex-col gap-0 overflow-hidden border-plan-border bg-plan-surface bg-plan-gradient p-0 text-plan-foreground [&>button]:hidden"
+          className="flex max-h-[90dvh] w-[calc(100vw-1rem)] max-w-[820px] flex-col gap-0 overflow-hidden border-plan-border bg-plan-surface bg-plan-gradient p-0 text-plan-foreground [&>button]:hidden"
         >
           <DialogHeader className="shrink-0 border-b border-plan-border bg-plan-header px-5 py-4 text-left">
             <div className="flex items-center justify-between gap-3">

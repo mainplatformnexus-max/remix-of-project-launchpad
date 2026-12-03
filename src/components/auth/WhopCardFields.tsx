@@ -67,20 +67,20 @@ function CardForm({ order, txId, initialEmail, onDone }: { order: Order; txId: s
   };
   const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
   const countries = Array.from({length:26},(_,i)=>String.fromCharCode(65+i)).flatMap(a=>Array.from({length:26},(_,i)=>a+String.fromCharCode(65+i))).filter(code => countryNames.of(code) !== code && code !== 'ZZ');
-  return <form className="space-y-4 px-5 py-5" onSubmit={e => { e.preventDefault(); void pay(); }}>
-    <div className="flex items-start justify-between gap-3 border-b border-plan-border pb-4"><p className="min-w-0 text-sm font-semibold">{order.planName}</p><p className="shrink-0 text-sm font-bold">{formatAmount(order.amount, order.currency.toUpperCase())}</p></div>
+  return <form className="grid grid-cols-1 gap-4 px-5 py-5 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); void pay(); }}>
+    <div className="flex items-start justify-between gap-3 border-b border-plan-border pb-4 sm:col-span-2"><p className="min-w-0 text-sm font-semibold">{order.planName}</p><p className="shrink-0 text-sm font-bold">{formatAmount(order.amount, order.currency.toUpperCase())}</p></div>
     <label className="block text-xs font-semibold">Email<input required type="email" autoComplete="email" className={`${field} mt-1.5`} value={f.email} onChange={e => setF({...f,email:e.target.value})} /></label>
     <label className="block text-xs font-semibold">Cardholder name<input required autoComplete="cc-name" className={`${field} mt-1.5`} value={f.name} onChange={e => setF({...f,name:e.target.value})} /></label>
     <CardFields onChange={e => setComplete(e.complete)}>
-      <div className="space-y-3">
+      <div className="space-y-3 sm:col-span-2">
         <div><p className="mb-1.5 text-xs font-semibold">Card number</p><CardNumberElement className="min-h-11" onError={e=>setError(e.message)} /></div>
         <div className="grid grid-cols-2 gap-3"><div><p className="mb-1.5 text-xs font-semibold">Expiry date</p><CardExpiryElement className="min-h-11" onError={e=>setError(e.message)} /></div><div><p className="mb-1.5 text-xs font-semibold">Security code</p><CardCvcElement className="min-h-11" onError={e=>setError(e.message)} /></div></div>
       </div>
     </CardFields>
     <label className="block text-xs font-semibold">Billing address<input required autoComplete="address-line1" className={`${field} mt-1.5`} value={f.line1} onChange={e => setF({...f,line1:e.target.value})} /></label>
     <label className="block text-xs font-semibold">Country<select autoComplete="country" className={`${field} mt-1.5`} value={f.country} onChange={e=>setF({...f,country:e.target.value})}>{countries.map(c=><option key={c} value={c}>{countryNames.of(c)}</option>)}</select></label>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {error && <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
     <BrandingElement onError={e=>setError(e.message)} />
-    <Button type="submit" disabled={!complete || !payments || busy} className="min-h-11 w-full rounded-full bg-plan-button bg-plan-cta text-plan-foreground hover:brightness-105">{busy ? <Loader2 className="animate-spin"/> : <LockKeyhole/>}{busy ? 'Confirming…' : `Pay ${formatAmount(order.amount, order.currency.toUpperCase())}`}</Button>
+    <Button type="submit" disabled={!complete || !payments || busy} className="min-h-11 w-full rounded-full bg-plan-button bg-plan-cta text-plan-foreground hover:brightness-105 sm:col-span-2">{busy ? <Loader2 className="animate-spin"/> : <LockKeyhole/>}{busy ? 'Confirming…' : `Pay ${formatAmount(order.amount, order.currency.toUpperCase())}`}</Button>
   </form>;
 }

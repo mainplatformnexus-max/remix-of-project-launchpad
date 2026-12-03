@@ -4,6 +4,14 @@ import { fdb, nowIso, uuid, type Row } from "./fdb";
 import { countryByCurrency, countryFromPhone, isValidFor, normalizeFor } from "./countries";
 import { CURRENCY_CODE, readStatus, relworx } from "./relworx";
 import { mobileMoneyProvider } from "./payment-routing";
+import { saveCardOrder, readCardOrder, completeCardOrder } from './card-orders.functions';
+
+async function cardBuyerToken() {
+  const { getFbAuth } = await import('./firebase');
+  const user = getFbAuth().currentUser;
+  if (!user) throw new Error('Please sign in to pay for this plan.');
+  return user.getIdToken();
+}
 
 
 export type PayPlan = {
@@ -77,6 +85,11 @@ export function rememberedTx() {
 }
 
 export async function getTx(id: string) {
+  const { getFbAuth } = await import('./firebase');
+  if (getFbAuth().currentUser) {
+    const order = await readCardOrder({ data: { txId: id, idToken: await cardBuyerToken() } });
+    if (order) return order;
+  }
   const { data } = await fdb.from("luo_transactions").select("*").eq("id", id).maybeSingle();
   return data;
 }
@@ -116,6 +129,16 @@ export async function createPaymentIntent(input: {
     completed_at: null,
     created_at: nowIso(),
   };
+  if (input.method === 'card') {
+    const saved = await saveCardOrder({ data: { idToken: await cardBuyerToken(), order: {
+      id, user_id: input.userId, method: 'card', status: 'pending', amount: Number(row.amount),
+      base_amount: input.plan.price, currency, plan_id: input.plan.id, plan_name: input.plan.name,
+      tier: input.plan.tier ?? 'vip', duration_days: input.plan.days,
+      device_limit: Number(input.plan.devices ?? 1) || 1, reference: String(row.reference), created_at: String(row.created_at),
+    } } });
+    rememberTx(id);
+    return saved;
+  }
   const { error } = await fdb.from("luo_transactions").insert(row);
   if (error) throw error;
   rememberTx(id);
@@ -174,7 +197,7 @@ async function activateDeveloperPlan(tx: Row, source: string) {
     .order("created_at", { ascending: false })
     .maybeSingle();
   const live = latest && String(latest.status) === "active" && latest.expires_at && new Date(latest.expires_at).getTime() > Date.now();
-  const base = live ? new Date(latest!.expires_at).getTime() : Date.now();
+  const base = live && latest ? new Date(latest.expires_at).getTime() : Date.now();
   const days = Number(tx.duration_days ?? 30);
   await fdb.from("api_subscriptions").insert({
     id: uuid(),
@@ -223,7 +246,7 @@ async function activateSubscription(tx: Row, source = "relworx") {
     latest &&
     String(latest.status).toLowerCase() === "active" &&
     (!latest.expires_at || new Date(latest.expires_at).getTime() > Date.now());
-  const base = live ? new Date(latest!.expires_at ?? Date.now()).getTime() : Date.now();
+  const base = live && latest ? new Date(latest.expires_at ?? Date.now()).getTime() : Date.now();
   const days = Number(tx.duration_days ?? 30);
   const expires = new Date(base + days * 24 * 60 * 60 * 1000).toISOString();
 
@@ -346,6 +369,8 @@ export async function findUnfinishedTx(userId: string) {
 }
 
 export async function expireTx(txId: string) {
+  const tx = await getTx(txId);
+  if (tx?.database_card_order) { forgetCardTx(txId); return; }
   await fdb.from("luo_transactions").update({ status: "expired" }).eq("id", txId);
 }
 
@@ -393,11 +418,17 @@ export async function syncCardPayment(txId: string): Promise<SyncResult> {
     return { status: "failed", message: String(tx.note ?? "Payment failed") };
   }
   if (res?.failed && !res.paid) {
-    await fdb.from("luo_transactions").update({ status: "failed", note: res.message }).eq("id", txId);
+    if (!tx.database_card_order) await fdb.from("luo_transactions").update({ status: "failed", note: res.message }).eq("id", txId);
     forgetCardTx(txId);
     return { status: "failed", message: res.message };
   }
   if (!res || res.paid !== true || !res.paymentId) return { status: "pending", message: "Complete the payment in the Whop tab" };
+  if (tx.database_card_order) {
+    await completeCardOrder({ data: { txId, idToken: await cardBuyerToken() } });
+    forgetTx();
+    forgetCardTx(txId);
+    return { status: 'completed', message: 'Payment confirmed' };
+  }
   await fdb
     .from("luo_transactions")
     .update({ status: "completed", completed_at: nowIso(), note: `Card payment ${res.paymentId}` })
@@ -456,6 +487,7 @@ export async function startCustomCard(tx: Row) {
   const { getFbAuth } = await import("./firebase");
   const user = getFbAuth().currentUser;
   if (!user || user.uid !== tx.user_id) throw new Error("Please sign in to the account that owns this payment.");
+  if (tx.database_card_order) { rememberCardTx(String(tx.id)); return String(tx.id); }
   const { error } = await fdb.from("luo_transactions").update({ method: "card", used_at: nowIso() }).eq("id", String(tx.id));
   if (error) throw error;
   rememberCardTx(String(tx.id));

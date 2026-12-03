@@ -6,8 +6,10 @@ export async function loadCardOrder(idToken: string, txId: string) {
   const { verifyUploader } = await import('./r2-upload.server');
   const who = await verifyUploader(new Request('https://local/', { headers: { authorization: `Bearer ${idToken}` } }));
   if (!who) throw new Error('Please sign in again.');
+  const { readStoredCardOrder } = await import('./card-orders.server');
+  const saved = await readStoredCardOrder(who.uid, txId);
   const { fsGet } = await import('./developer-api');
-  const order = requireCardOrder(await fsGet(`luo_transactions/${txId}`), who.uid);
+  const order = requireCardOrder(saved ?? await fsGet(`luo_transactions/${txId}`), who.uid);
   const accountId = paymentKey('WHOP_COMPANY_ID');
   if (!accountId) throw new Error('Whop business account is not configured.');
   return { order, accountId };

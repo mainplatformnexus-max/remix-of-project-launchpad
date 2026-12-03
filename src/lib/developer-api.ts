@@ -145,7 +145,17 @@ export async function userSubscriptions(uid: string, fresh = false): Promise<Dev
   const hit = subCache.get(uid);
   if (!fresh && hit && Date.now() - hit.at < SUB_TTL) return hit.subs;
   try {
-    const subs = (await fsWhere("api_subscriptions", "user_id", uid)) as unknown as DevSubscription[];
+    const { databaseClient, subscriptionsEnabled } = await import('./database.server');
+    let saved: DevSubscription[] = [];
+    if (subscriptionsEnabled()) {
+      const { membershipRecord } = await import('./card-subscription');
+      const { data, error } = await databaseClient(true).from('firebase_subscriptions').select('id,data').eq('user_id', uid);
+      if (error) throw new Error('Could not read developer access.');
+      saved = (data ?? []).filter(row => membershipRecord(row.id, row.data as Record<string, unknown>, true)).map(row => row.data as DevSubscription);
+    }
+    const legacy = await fsWhere('api_subscriptions', 'user_id', uid).catch(() => null);
+    if (!legacy && !saved.length) return hit?.subs;
+    const subs = [...saved, ...(legacy ?? []) as unknown as DevSubscription[]];
     subCache.set(uid, { at: Date.now(), subs });
     return subs;
   } catch {

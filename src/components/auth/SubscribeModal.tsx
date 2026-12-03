@@ -137,17 +137,17 @@ export function SubscribeModal({
   };
 
   const active = TIERS[tier];
-  const raw = active.plans.find((p) => p.id === selected) ?? active.plans[0]!;
+  const raw = active.plans.find((p) => p.id === selected) ?? active.plans[0] ?? DEFAULT_PLANS[tier][0];
   const ugxPerUsd = geoQ.data?.rates?.["UGX"] ?? 3700;
   const plan: PayPlan = customPlan
     ? { id: customPlan.id, name: customPlan.name, price: Math.round(customPlan.usd * ugxPerUsd), days: customPlan.days, tier: customPlan.tier, devices: 1 }
     : {
-    id: raw.id,
-    name: raw.name,
-    price: raw.price,
-    days: raw.hours ? raw.hours / 24 : raw.days,
+    id: raw?.id ?? 'monthly',
+    name: raw?.name ?? 'Monthly',
+    price: raw?.price ?? 15000,
+    days: raw?.hours ? raw.hours / 24 : raw?.days ?? 30,
     tier,
-    devices: Number(raw.devices ?? 1) || 1,
+    devices: Number(raw?.devices ?? 1) || 1,
   };
   /** Same plan, priced in the buyer's own currency. */
   const localPrice = convertPrice(plan.price, country);
@@ -191,8 +191,8 @@ export function SubscribeModal({
 
 
   useEffect(() => {
-    if (open && phase === "idle") void mintLink();
-  }, [open, phase, mintLink]);
+    if (open && phase === "idle" && method !== 'card') void mintLink();
+  }, [open, phase, method, mintLink]);
 
   useEffect(() => {
     if (phase === "idle") setCardSession("");
@@ -425,7 +425,7 @@ export function SubscribeModal({
                     type="button"
                     onClick={() => {
                       setTier(k);
-                      setSelected(TIERS[k].plans[0]!.id);
+                      setSelected(TIERS[k].plans[0]?.id ?? 'monthly');
                       setPhase("idle");
                       setPaypalTx(null);
                     }}

@@ -54,12 +54,13 @@ export const copyFirebaseDatabasePage = createServerFn({ method: "POST" })
     return copyDatabasePage(data.collection, data.cursor, data.token);
   });
 export const readSubscriptionDatabase = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ token: z.string().max(12000).optional(), userId: z.string().max(200).optional() }))
+  .inputValidator(z.object({ token: z.string().max(12000).optional(), userId: z.string().max(200).optional(), developer: z.boolean().default(false) }))
   .handler(async ({ data }) => {
     const { subscriptionsEnabled, subscriptionCaller, databaseClient } = await import("./database.server");
     if (!subscriptionsEnabled()) return { enabled: false, rows: [] as Record<string, JsonValue>[] };
     if (!data.token) return { enabled: true, rows: [] as Record<string, JsonValue>[] };
     const who = await subscriptionCaller(data.token);
+    const { membershipRecord } = await import('./card-subscription');
     const userId = who.admin ? data.userId : who.uid;
     const rows: Record<string, JsonValue>[] = [];
     for (let offset = 0; ; offset += 500) {
@@ -67,7 +68,7 @@ export const readSubscriptionDatabase = createServerFn({ method: "POST" })
       if (userId) q = q.eq("user_id", userId);
       const { data: page, error } = await q;
       if (error) throw new Error("Could not read subscriptions.");
-      rows.push(...page.map((r) => ({ ...(r.data as Record<string, JsonValue>), id: r.id })));
+      rows.push(...page.filter(r => membershipRecord(r.id, r.data as Record<string, unknown>, data.developer)).map((r) => ({ ...(r.data as Record<string, JsonValue>), id: r.id })));
       if (page.length < 500) return { enabled: true, rows };
     }
   });
@@ -80,6 +81,7 @@ export const writeSubscriptionDatabase = createServerFn({ method: "POST" })
     const who = await subscriptionCaller(data.token);
     const rows = data.rows.map((row) => {
       const id = z.string().min(1).max(200).parse(row["id"]);
+      if (id.startsWith('card-order:') || id.startsWith('card-subscription:')) throw new Error('Card records can only be changed by payment confirmation.');
       const userId = z.string().min(1).max(200).parse(row["user_id"]);
       if (!who.admin && userId !== who.uid) throw new Error("You can only change your own subscription.");
       return { id, user_id: userId, data: row as Record<string, JsonValue> };

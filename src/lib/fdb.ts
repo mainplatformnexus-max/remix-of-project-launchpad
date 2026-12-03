@@ -23,10 +23,10 @@ import { readMovieDatabase, writeMovieDatabase, readSubscriptionDatabase, writeS
 
 const SUBS = "luo_subscriptions";
 /** Subscriptions use the Supabase database; null means the server has no database access. */
-async function supaSubs(filters: Filter[] = []): Promise<{ token?: string; rows: Row[] } | null> {
+async function supaSubs(filters: Filter[] = [], developer = false): Promise<{ token?: string; rows: Row[] } | null> {
   const token = await getFbAuth().currentUser?.getIdToken();
   const userId = filters.find((f) => f.op === "eq" && f.col === "user_id" && f.value != null)?.value;
-  const result = await readSubscriptionDatabase({ data: { ...(token ? { token } : {}), ...(userId != null ? { userId: String(userId) } : {}) } });
+  const result = await readSubscriptionDatabase({ data: { developer, ...(token ? { token } : {}), ...(userId != null ? { userId: String(userId) } : {}) } });
   return result.enabled ? { ...(token ? { token } : {}), rows: applyFilters(result.rows, filters) } : null;
 }
 async function saveSubs(token: string | undefined, operation: "save" | "delete", rows: Row[]) {
@@ -59,6 +59,13 @@ async function readAll(table: string): Promise<Row[]> {
  * requires a composite index; remaining filters and sorting run in memory.
  */
 async function readMatching(table: string, filters: Filter[]): Promise<Row[]> {
+  if (table === 'api_subscriptions') {
+    const subs = await supaSubs(filters, true);
+    if (subs) {
+      const legacy = await readAll(table).catch(() => [] as Row[]);
+      return applyFilters([...subs.rows, ...legacy], filters);
+    }
+  }
   if (table === SUBS) {
     const subs = await supaSubs(filters);
     if (subs) return subs.rows;
