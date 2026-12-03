@@ -19,7 +19,22 @@ import {
 } from "firebase/firestore";
 import { getDb, getFbAuth } from "./firebase";
 import { isMovieCollection } from "./database-config";
-import { readMovieDatabase, writeMovieDatabase } from "./database.functions";
+import { readMovieDatabase, writeMovieDatabase, readSubscriptionDatabase, writeSubscriptionDatabase } from "./database.functions";
+
+const SUBS = "luo_subscriptions";
+/** Subscriptions use the Supabase database; null means the server has no database access. */
+async function supaSubs(filters: Filter[] = []): Promise<{ token?: string; rows: Row[] } | null> {
+  const token = await getFbAuth().currentUser?.getIdToken();
+  const userId = filters.find((f) => f.op === "eq" && f.col === "user_id" && f.value != null)?.value;
+  const result = await readSubscriptionDatabase({ data: { ...(token ? { token } : {}), ...(userId != null ? { userId: String(userId) } : {}) } });
+  return result.enabled ? { ...(token ? { token } : {}), rows: applyFilters(result.rows, filters) } : null;
+}
+async function saveSubs(token: string | undefined, operation: "save" | "delete", rows: Row[]) {
+  if (!token) throw new Error("Please sign in first.");
+  for (let offset = 0; offset < rows.length; offset += 400) {
+    await writeSubscriptionDatabase({ data: { token, operation, rows: rows.slice(offset, offset + 400) } });
+  }
+}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // `any` on purpose: Firestore documents are dynamic and screens read them freely.
@@ -44,6 +59,10 @@ async function readAll(table: string): Promise<Row[]> {
  * requires a composite index; remaining filters and sorting run in memory.
  */
 async function readMatching(table: string, filters: Filter[]): Promise<Row[]> {
+  if (table === SUBS) {
+    const subs = await supaSubs(filters);
+    if (subs) return subs.rows;
+  }
   if (isMovieCollection(table)) {
     const token = await getFbAuth().currentUser?.getIdToken();
     const result = await readMovieDatabase({ data: { collection: table, ...(token ? { token } : {}) } });
@@ -165,6 +184,14 @@ class WriteQuery implements PromiseLike<Result<Row[]>> {
 
   private async run(): Promise<Result<Row[]>> {
     try {
+      if (this.table === SUBS) {
+        const subs = await supaSubs(this.filters);
+        if (subs) {
+          const rows = subs.rows.map((row) => ({ ...row, ...this.patch, updated_at: nowIso() }));
+          await saveSubs(subs.token, this.kind === "delete" ? "delete" : "save", rows);
+          return { data: rows, error: null };
+        }
+      }
       if (isMovieCollection(this.table)) {
         const token = await getFbAuth().currentUser?.getIdToken();
         const result = await readMovieDatabase({ data: { collection: this.table, ...(token ? { token } : {}) } });
@@ -215,6 +242,15 @@ class InsertQuery implements PromiseLike<Result<Row[]>> {
 
   private async run(): Promise<Result<Row[]>> {
     try {
+      if (this.table === SUBS) {
+        const token = await getFbAuth().currentUser?.getIdToken();
+        const status = await readSubscriptionDatabase({ data: {} });
+        if (status.enabled) {
+          const saved = this.rows.map((row) => ({ ...row, id: String(row.id ?? uuid()), created_at: row.created_at ?? nowIso() }));
+          await saveSubs(token, "save", saved);
+          return { data: saved, error: null };
+        }
+      }
       if (isMovieCollection(this.table)) {
         const token = await getFbAuth().currentUser?.getIdToken();
         const saved = this.rows.map((row) => ({ ...row, id: String(row.id ?? uuid()), created_at: row.created_at ?? nowIso() }));
@@ -296,7 +332,7 @@ export const fdb = {
  */
 export function watchTable(table: string, onChange: () => void) {
   if (typeof window === "undefined") return () => {};
-  if (isMovieCollection(table)) {
+  if (isMovieCollection(table) || table === SUBS) {
     const timer = window.setInterval(onChange, 30000);
     return () => window.clearInterval(timer);
   }
@@ -315,6 +351,13 @@ export function watchTable(table: string, onChange: () => void) {
 
 /** Deletes every document in a collection, 400 at a time. Returns the count. */
 export async function purgeTable(table: string) {
+  if (table === SUBS) {
+    const subs = await supaSubs();
+    if (subs) {
+      await saveSubs(subs.token, "delete", subs.rows);
+      return subs.rows.length;
+    }
+  }
   if (isMovieCollection(table)) {
     const token = await getFbAuth().currentUser?.getIdToken();
     const result = await readMovieDatabase({ data: { collection: table, ...(token ? { token } : {}) } });

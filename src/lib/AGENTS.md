@@ -8,5 +8,6 @@
 - Public music surfaces use `listPublicTracks` (hides blocked artists); the admin Artists tab blocks/unblocks, deletes an artist with all their tracks/listens/slides, and features any track on the hero free. Why: admin moderation must not need code changes.
 - MovieBox web requests send `x-vip-restrict: 0`; with `1` plus a browser User-Agent the API marks 720p/1080p as vipLocked and they get filtered out.
 
-- Payment routing is centralized in payment-routing.ts: customer country/currency selects the provider, and the Railway service verifies Firebase signatures plus explicit administrator UIDs; why: country rules and payout security must hold outside the browser.
+- Payment routing is centralized in payment-routing.ts: customer country/currency selects the provider, and the Railway service verifies Firebase signatures plus the main-admin emails in its code; why: country rules and payout security must hold outside the browser.
 - Custom card checkout uses browser-only Whop Elements hosted fields, server-verified Firebase order ownership and provider idempotency; why: match plan styling without exposing card numbers or permitting anonymous charges.
+- `luo_subscriptions` reads/writes go through `fdb` to Supabase `firebase_subscriptions` via server functions (own rows only, admins all) whenever the site has `SUPABASE_SERVICE_ROLE_KEY`; Firestore is only the fallback without it. Why: owner moved subscriptions to Supabase.

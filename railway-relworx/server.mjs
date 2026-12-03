@@ -1,8 +1,6 @@
 /** MOVIE MAX Relworx service — Node 22+, no npm dependencies. */
 import http from 'node:http';
 import { createHmac, timingSafeEqual, verify, createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export function mobileInput(data) {
@@ -28,21 +26,20 @@ export function verifySignature(header, data, url, key, now = Date.now()) {
   const signature = entries.v ?? '';
   return /^[a-f\d]{64}$/i.test(signature) && timingSafeEqual(Buffer.from(signature.toLowerCase()), Buffer.from(expected));
 }
+/** Site main admin accounts (same as the website's admin identity). */
+const ADMIN_EMAILS = ['mainplatform.nexus@gmail.com', 'p0760734679@luofilm.site'];
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const text = (value, name, max = 120) => {
   if (typeof value !== 'string' || !value.trim() || value.length > max) fail(`Invalid ${name}`, 422);
   return value.trim();
 };
 export function createService(env = process.env, upstream = fetch) {
-  const project = env.FIREBASE_PROJECT_ID || 'luo-film-2026';
-  const allowed = new Set((env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean));
-  const admins = new Set((env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean));
-  const dir = env.DATA_DIR || './relworx-data';
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = resolve(dir, 'requests.json');
-  let records = {};
-  try { records = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  const persist = () => { writeFileSync(file + '.tmp', JSON.stringify(records), { mode: 0o600 }); renameSync(file + '.tmp', file); };
+  // Fixed in code so Railway needs only the three Relworx variables.
+  const project = 'luo-film-2026';
+  const admins = new Set(ADMIN_EMAILS);
+  // Duplicate-charge guard kept in memory; Relworx also refuses a reused reference.
+  const records = {};
+  const persist = () => {};
   let certs = {}, certExpiry = 0;
   const rates = new Map();
   const limited = (key, maximum, window) => {
@@ -68,7 +65,7 @@ export function createService(env = process.env, upstream = fetch) {
       certs = await r.json(); certExpiry = Date.now() + 3600000;
     }
     if (!certs[header.kid] || !verify('RSA-SHA256', Buffer.from(parts.slice(0, 2).join('.')), certs[header.kid], Buffer.from(parts[2], 'base64url'))) fail('Invalid sign-in', 401);
-    return { uid: claims.sub, admin: admins.has(claims.sub) };
+    return { uid: claims.sub, admin: claims.email_verified !== false && admins.has(String(claims.email || '').toLowerCase()) };
   };
   const provider = async (method, path, data = {}) => {
     if (!env.RELWORX_API_KEY || !env.RELWORX_ACCOUNT_NO) fail('Configure Relworx credentials in Railway Variables.', 503);
@@ -96,12 +93,12 @@ export function createService(env = process.env, upstream = fetch) {
   return http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
     const origin = req.headers.origin;
-    if (origin && allowed.has(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'); }
+    if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'); }
     const reply = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
     try {
       const url = new URL(req.url, 'http://localhost');
-      if (req.method === 'OPTIONS') { if (!origin || !allowed.has(origin)) fail('Origin not allowed', 403); res.writeHead(204); res.end(); return; }
-      if (req.method === 'GET' && url.pathname === '/health') { reply(200, { success: true, service: 'moviemax-relworx', country: 'UG', configured: Boolean(env.RELWORX_API_KEY && env.RELWORX_ACCOUNT_NO && admins.size && allowed.size && env.RELWORX_WEBHOOK_KEY && env.PUBLIC_URL) }); return; }
+      if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+      if (req.method === 'GET' && url.pathname === '/health') { reply(200, { success: true, service: 'moviemax-relworx', country: 'UG', configured: Boolean(env.RELWORX_API_KEY && env.RELWORX_ACCOUNT_NO && env.RELWORX_WEBHOOK_KEY) }); return; }
       if (!['GET', 'POST'].includes(req.method)) fail('Method not allowed', 405);
       let body = {};
       if (req.method === 'POST') {
@@ -112,14 +109,13 @@ export function createService(env = process.env, upstream = fetch) {
         if (!body || Array.isArray(body) || typeof body !== 'object') fail('Invalid request body');
       }
       if (req.method === 'POST' && ['/webhook/relworx', '/auto-return'].includes(url.pathname)) {
-        const callback = url.pathname === '/auto-return' ? (env.RELWORX_AUTO_RETURN_URL || `${env.PUBLIC_URL}/auto-return`) : (env.RELWORX_WEBHOOK_URL || `${env.PUBLIC_URL}/webhook/relworx`);
+        // Railway serves HTTPS on its own domain; the signed URL is that address plus this path.
+        const callback = `https://${String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()}${url.pathname}`;
         if (!verifySignature(req.headers['relworx-signature'] || body.relworx_signature, body, callback, env.RELWORX_WEBHOOK_KEY)) fail('Invalid or expired Relworx signature', 401);
         // Re-read Relworx: signatures cover only three fields, not amount/phone.
         await provider('GET', '/mobile-money/check-request-status', { account_no: env.RELWORX_ACCOUNT_NO, internal_reference: body.internal_reference });
-        if (url.pathname === '/auto-return' && env.RETURN_URL) { const target = new URL(env.RETURN_URL); if (!allowed.has(target.origin)) fail('Return origin not allowed', 503); res.writeHead(303, { Location: target.href }); res.end(); return; }
         reply(200, { success: true, message: 'Payment update acknowledged. Return to MOVIE MAX to see the confirmed result.' }); return;
       }
-      if (origin && !allowed.has(origin)) fail('Origin not allowed', 403);
       const user = await auth(req); limited(`user:${user.uid}`, 120, 60000);
       const account = { account_no: env.RELWORX_ACCOUNT_NO };
       if (req.method === 'POST' && ['/api/deposit', '/api/mobile-money/request-payment'].includes(url.pathname)) {
@@ -174,8 +170,7 @@ export function createService(env = process.env, upstream = fetch) {
     } catch (e) { reply(e.status || (e.name === 'TimeoutError' ? 504 : 502), { success: false, message: e.status ? e.message : 'Service unavailable. Check payment status before retrying.' }); }
   });
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  if (process.env.NODE_ENV === 'production' && !process.env.DATA_DIR) throw new Error('Set DATA_DIR to your Railway volume mount path before starting.');
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const service = createService(); service.listen(Number(process.env.PORT || 3000), '0.0.0.0');
   service.requestTimeout = 35000; service.headersTimeout = 15000;
   console.log('MOVIE MAX Relworx service listening');

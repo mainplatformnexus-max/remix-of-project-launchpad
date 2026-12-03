@@ -53,3 +53,52 @@ export const copyFirebaseDatabasePage = createServerFn({ method: "POST" })
     const { copyDatabasePage } = await import("./database-migration.server");
     return copyDatabasePage(data.collection, data.cursor, data.token);
   });
+export const readSubscriptionDatabase = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ token: z.string().max(12000).optional(), userId: z.string().max(200).optional() }))
+  .handler(async ({ data }) => {
+    const { subscriptionsEnabled, subscriptionCaller, databaseClient } = await import("./database.server");
+    if (!subscriptionsEnabled()) return { enabled: false, rows: [] as Record<string, JsonValue>[] };
+    if (!data.token) return { enabled: true, rows: [] as Record<string, JsonValue>[] };
+    const who = await subscriptionCaller(data.token);
+    const userId = who.admin ? data.userId : who.uid;
+    const rows: Record<string, JsonValue>[] = [];
+    for (let offset = 0; ; offset += 500) {
+      let q = databaseClient(true).from("firebase_subscriptions").select("id,data").order("id").range(offset, offset + 499);
+      if (userId) q = q.eq("user_id", userId);
+      const { data: page, error } = await q;
+      if (error) throw new Error("Could not read subscriptions.");
+      rows.push(...page.map((r) => ({ ...(r.data as Record<string, JsonValue>), id: r.id })));
+      if (page.length < 500) return { enabled: true, rows };
+    }
+  });
+
+export const writeSubscriptionDatabase = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ token: z.string().min(1).max(12000), operation: z.enum(["save", "delete"]), rows: z.array(z.record(z.string(), z.unknown())).max(400) }))
+  .handler(async ({ data }) => {
+    const { subscriptionsEnabled, subscriptionCaller, databaseClient } = await import("./database.server");
+    if (!subscriptionsEnabled()) return { enabled: false };
+    const who = await subscriptionCaller(data.token);
+    const rows = data.rows.map((row) => {
+      const id = z.string().min(1).max(200).parse(row["id"]);
+      const userId = z.string().min(1).max(200).parse(row["user_id"]);
+      if (!who.admin && userId !== who.uid) throw new Error("You can only change your own subscription.");
+      return { id, user_id: userId, data: row as Record<string, JsonValue> };
+    });
+    const db = databaseClient(true).from("firebase_subscriptions");
+    if (data.operation === "delete") {
+      for (const row of rows) {
+        let q = db.delete().eq("id", row.id);
+        if (!who.admin) q = q.eq("user_id", who.uid);
+        const { error } = await q;
+        if (error) throw new Error("Could not delete subscription.");
+      }
+      return { enabled: true };
+    }
+    if (!who.admin && rows.length) {
+      const { data: owned } = await databaseClient(true).from("firebase_subscriptions").select("id,user_id").in("id", rows.map((r) => r.id));
+      if ((owned ?? []).some((r) => r.user_id !== who.uid)) throw new Error("You can only change your own subscription.");
+    }
+    const { error } = await db.upsert(rows);
+    if (error) throw new Error("Could not save subscription.");
+    return { enabled: true };
+  });

@@ -33,7 +33,7 @@ test('HTTP flow verifies identity, protects admin funds, preserves idempotency a
   const token = uid => {
     const now = Math.floor(Date.now()/1000);
     const h = Buffer.from(JSON.stringify({alg:'RS256',kid:'test'})).toString('base64url');
-    const b = Buffer.from(JSON.stringify({sub:uid,aud:'test-project',iss:'https://securetoken.google.com/test-project',iat:now,exp:now+3600})).toString('base64url');
+    const b = Buffer.from(JSON.stringify({sub:uid,aud:'luo-film-2026',iss:'https://securetoken.google.com/luo-film-2026',email:uid==='owner'?'mainplatform.nexus@gmail.com':`${uid}@example.com`,iat:now,exp:now+3600})).toString('base64url');
     return `${h}.${b}.${sign('RSA-SHA256',Buffer.from(`${h}.${b}`),privateKey).toString('base64url')}`;
   };
   const calls = [];
@@ -43,7 +43,7 @@ test('HTTP flow verifies identity, protects admin funds, preserves idempotency a
     if (String(url).includes('check-request-status')) return Response.json({success:true,status:'success',amount:500,currency:'UGX'});
     return Response.json({success:true,internal_reference:'abc123internal'});
   };
-  const env = {DATA_DIR:dir,FIREBASE_PROJECT_ID:'test-project',ADMIN_UIDS:'owner',ALLOWED_ORIGINS:'https://site.example',RELWORX_API_KEY:'test-provider-key',RELWORX_ACCOUNT_NO:'test-account'};
+  const env = {RELWORX_WEBHOOK_KEY:'test-webhook-key',RELWORX_API_KEY:'test-provider-key',RELWORX_ACCOUNT_NO:'test-account'};
   const server = createService(env,upstream); await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const request = (path, uid, body) => fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(uid?{Authorization:`Bearer ${token(uid)}`}:{})},...(body?{body:JSON.stringify(body)}:{})});

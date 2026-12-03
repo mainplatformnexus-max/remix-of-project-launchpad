@@ -72,3 +72,19 @@ export async function verifyDatabaseStaff(request: Request) {
   }
   return { ...who, assignedRole };
 }
+/** Subscriptions live in Supabase whenever the site server has database access. */
+export const subscriptionsEnabled = () => Boolean(process.env["SUPABASE_SERVICE_ROLE_KEY"]);
+
+/** Signed-in users reach only their own subscriptions; the main admin or an assigned admin reaches all. */
+export async function subscriptionCaller(token: string) {
+  const { verifyUploader } = await import("./r2-upload.server");
+  const { isAdminEmail } = await import("./admin-identity");
+  const who = await verifyUploader(new Request("https://local/", { headers: { authorization: `Bearer ${token}` } }));
+  if (!who) throw new Error("Please sign in again.");
+  let admin = isAdminEmail(who.email);
+  if (!admin) {
+    const { data } = await databaseClient(true).from("firebase_user_roles").select("data").eq("user_id", who.uid).limit(50);
+    admin = (data ?? []).some((row) => String((row.data as Record<string, unknown> | null)?.["role"] ?? "").toLowerCase() === "admin");
+  }
+  return { uid: who.uid, admin };
+}
