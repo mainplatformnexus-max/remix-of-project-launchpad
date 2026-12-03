@@ -32,4 +32,4 @@
 - [x] Replace the full card embed with custom Whop hosted fields styled to match the floating plan.
 - [x] Bun function starts and rejects anonymous payouts; card ownership/pricing tests pass; desktop/mobile sign-in gate checked.
 - [ ] Verify live custom card fields and payment completion (blocked: Firebase buyer session and configured Whop account required).
-- Move site database (movies, subscriptions) to Supabase; key stored server-side like payment keys. Waits on the owner's Supabase secret key.
+- Move site database (movies, subscriptions) to Supabase; key stored server-side like payment keys. Key saved; movie copy waits for the Firebase daily limit to reset (admin Settings → copy tool).
