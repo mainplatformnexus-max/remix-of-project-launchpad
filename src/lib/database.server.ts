@@ -2,11 +2,16 @@ import { createClient } from "@supabase/supabase-js";
 import { DATABASE_DEFAULTS, MOVIE_DATABASE_TABLES, type MovieCollection } from "./database-config";
 import { canCutOver, recordRow, type StoredRecord } from "./database-rules";
 
+import { paymentKey } from "./payment-keys.server";
+
+/** Server-only database key: env var first, then the key kept in server code. */
+const serviceKey = () => paymentKey("DATABASE_SERVICE_KEY") || process.env["SUPABASE_SERVICE_ROLE_KEY"];
+
 /** Called only inside server handlers. No Supabase Auth session is created. */
 export function databaseClient(privileged = false) {
   const url = process.env["SUPABASE_URL"] || process.env["NEXT_PUBLIC_SUPABASE_URL"] || DATABASE_DEFAULTS.url;
   const key = privileged
-    ? (process.env["DATABASE_SERVICE_KEY"] || process.env["SUPABASE_SERVICE_ROLE_KEY"])
+    ? serviceKey()
     : process.env["SUPABASE_PUBLISHABLE_KEY"] || process.env["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"] || DATABASE_DEFAULTS.publishableKey;
   if (!key) throw new Error("Database server access is not configured.");
   return createClient(url, key, {
@@ -23,7 +28,7 @@ export function databaseClient(privileged = false) {
 let stateCache: { at: number; states: { collection: string; completed: boolean }[] } | null = null;
 export async function databaseReady(collection: string) {
   // Deployments without server database access keep using Firebase instead of failing uploads.
-  if (!(process.env["DATABASE_SERVICE_KEY"] || process.env["SUPABASE_SERVICE_ROLE_KEY"])) return false;
+  if (!serviceKey()) return false;
   if (!stateCache || Date.now() - stateCache.at > 10000) {
     try {
       const { data, error } = await databaseClient(true).from("database_migrations").select("collection,completed").limit(10);
@@ -73,7 +78,7 @@ export async function verifyDatabaseStaff(request: Request) {
   return { ...who, assignedRole };
 }
 /** Subscriptions live in Supabase whenever the site server has database access. */
-export const subscriptionsEnabled = () => Boolean((process.env["DATABASE_SERVICE_KEY"] || process.env["SUPABASE_SERVICE_ROLE_KEY"]));
+export const subscriptionsEnabled = () => Boolean(serviceKey());
 
 /** Signed-in users reach only their own subscriptions; the main admin or an assigned admin reaches all. */
 export async function subscriptionCaller(token: string) {
