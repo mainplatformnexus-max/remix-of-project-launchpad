@@ -1,5 +1,10 @@
 # Tasks
 
+## Card payment repair
+- [ ] Diagnose and repair the failing secure card setup.
+- [ ] Make the card payment window landscape with side-by-side fields where space allows.
+- [ ] Verify card setup and layout; live payment completion requires a signed-in buyer.
+
 - [x] App download banner restyled to match the MOVIE MAX TV banner (blue + curved circle), 15s timeout kept.
 
 - [x] Explain where to obtain a Firebase export, including any billing requirement.
