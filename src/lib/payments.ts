@@ -3,6 +3,7 @@ import { startPayPalCheckout, checkPayPalPayment } from "./paypal.functions";
 import { fdb, nowIso, uuid, type Row } from "./fdb";
 import { countryByCurrency, countryFromPhone, isValidFor, normalizeFor } from "./countries";
 import { CURRENCY_CODE, readStatus, relworx } from "./relworx";
+import { mobileMoneyProvider } from "./payment-routing";
 
 
 export type PayPlan = {
@@ -146,13 +147,14 @@ export async function startMobileMoney(tx: Row, phone: string, provider?: string
       phone: msisdn,
       currency: country.currency,
       country: country.code,
+      provider: mobileMoneyProvider(msisdn, country.currency),
       internal_reference: internal,
       status: "pending",
       method: "mobile_money",
       used_at: nowIso(),
     })
     .eq("id", String(tx.id));
-  return { ...tx, msisdn, internal_reference: internal, status: "pending" };
+  return { ...tx, msisdn, provider: mobileMoneyProvider(msisdn, country.currency), internal_reference: internal, status: "pending" };
 }
 
 
@@ -293,7 +295,7 @@ async function runSync(txId: string): Promise<SyncResult> {
         .from("luo_transactions")
         .update({ status: "completed", completed_at: nowIso() })
         .eq("id", txId);
-      await activateSubscription(tx);
+      await activateSubscription(tx, String(tx.provider ?? (/^[0-9a-f-]{36}$/i.test(String(tx.internal_reference)) ? "pawapay" : "relworx")));
       forgetTx();
       return { status: "completed", message: "Payment confirmed" };
     }

@@ -18,3 +18,11 @@
 - [x] Include all people from the 6 uploaded MTN banners cleanly (dark theme, zero blur, no MTN logos) in the home App Download banner
 - [x] Highlight "Up to 4K HD" quality for desktop on the banner (and verify `/app` desktop copy matches)
 - [x] Verify desktop & phone views of the home banner via Playwright screenshots, verify 5s auto-timeout and `/app` link, and commit
+## Uganda Relworx / Railway
+- [x] Route Uganda mobile money to Relworx and preserve other-country pawaPay.
+- [x] Deliver single-file secure Railway backend covering all documented Relworx services with setup guide.
+- [x] Connect dashboard live Relworx transactions, Uganda withdrawals, and product tools.
+- [x] Restyle Whop checkout surround with site branding, preserving hosted card fields.
+- [x] Test routing, amount limits and backend security; public payment page checked on desktop/mobile.
+- [ ] Verify signed-in dashboard and Whop window (blocked: Firebase user session and live checkout session unavailable).
+- [ ] Connect and verify real payments (blocked: deployed Railway URL and configured credentials required).

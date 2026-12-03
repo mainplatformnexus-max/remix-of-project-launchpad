@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { CreditCard, Loader2, X } from "lucide-react";
+import { CreditCard, Loader2, X, ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CardLogo } from "@/components/auth/PaymentLogos";
 import { checkWhopPayment } from "@/lib/whop.functions";
@@ -48,19 +49,19 @@ export default function WhopEmbed({
 
   return (
     <>
-      <button
+      <Button
         type="button"
         onClick={() => {
           setLoaded(false);
           setOpen(true);
         }}
         aria-label="Pay with card"
-        className="flex min-h-11 w-full items-center justify-center gap-2.5 overflow-hidden rounded-md bg-paypal-gold px-4 text-[15px] font-extrabold text-paypal-navy transition hover:bg-paypal-gold-hover"
+        className="flex min-h-11 w-full items-center justify-center gap-2.5 overflow-hidden rounded-md bg-primary px-4 text-[15px] font-extrabold text-primary-foreground transition hover:bg-primary/90"
       >
         <CreditCard className="size-5 shrink-0" />
         <span>Pay with card</span>
-        <span className="ml-1 hidden shrink-0 items-center rounded bg-white px-1 py-0.5 min-[360px]:inline-flex"><CardLogo /></span>
-      </button>
+        <span className="ml-1 hidden shrink-0 items-center rounded bg-background px-1 py-0.5 min-[360px]:inline-flex"><CardLogo /></span>
+      </Button>
       <Dialog
         open={open}
         onOpenChange={(v) => {
@@ -70,36 +71,22 @@ export default function WhopEmbed({
       >
         <DialogContent
           onInteractOutside={(e) => e.preventDefault()}
-          className="h-[min(88vh,760px)] w-[calc(100vw-1rem)] max-w-[460px] overflow-hidden p-0 [&>button]:hidden"
+          className="flex h-[min(88dvh,800px)] w-[calc(100vw-1rem)] max-w-[480px] flex-col gap-0 overflow-hidden border-border bg-background p-0 [&>button]:hidden"
         >
-          <DialogHeader className="sr-only">
-            <DialogTitle>Pay with card</DialogTitle>
-          </DialogHeader>
-          {/* Wrapped in a div: the dialog hides its own direct-child close button. */}
-          <div className="absolute right-2 top-2 z-20">
-            <button
-              type="button"
-              aria-label="Close card payment"
-              onClick={() => {
-                setOpen(false);
-                onDone?.();
-              }}
-              className="flex h-9 items-center gap-1.5 rounded-full bg-foreground px-3 text-xs font-bold text-background shadow-lg"
-            >
-              <X className="size-4" /> Exit
-            </button>
-          </div>
-          {!loaded && (
-            <div className="absolute inset-0 grid place-items-center">
-              <Loader2 className="size-6 animate-spin opacity-60" />
+          <DialogHeader className="shrink-0 border-b border-border px-5 py-4 text-left">
+            <div className="flex items-center justify-between gap-3">
+              <div><p className="font-bold text-primary">MOVIE MAX</p><DialogTitle className="text-base">Card payment</DialogTitle></div>
+              <Button type="button" variant="ghost" size="icon" aria-label="Close card payment" onClick={() => { setOpen(false); onDone?.(); }}><X /></Button>
             </div>
-          )}
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="size-3.5" /> Secure payment with Whop</p>
+          </DialogHeader>
+          {!loaded && <div className="absolute inset-x-0 top-1/2 grid place-items-center"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>}
           <iframe
             title="Secure card checkout"
             src={url}
             onLoad={() => setLoaded(true)}
             allow="payment *; publickey-credentials-get *"
-            className="h-full w-full border-0"
+            className="min-h-0 w-full flex-1 border-0 bg-background"
           />
         </DialogContent>
       </Dialog>

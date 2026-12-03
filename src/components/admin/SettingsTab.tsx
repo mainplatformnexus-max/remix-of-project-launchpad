@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { saveSetting as savePaymentSetting } from "@/lib/app-settings";
+import { paymentBackend } from "@/lib/relworx";
+import { Button } from "@/components/ui/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Save, Link2, DatabaseZap, Radio, CheckCircle2, XCircle, KeyRound, Copy, BookOpen } from "lucide-react";
@@ -89,7 +92,18 @@ export function SettingsTab() {
   });
 
   const saveEnd = useMutation({
-    mutationFn: () => saveSetting("endpoints", end),
+    mutationFn: async () => {
+      let backend = end.payment_backend_url.trim().replace(/\/+$/, "");
+      if (backend) {
+        const url = new URL(backend);
+        if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash || url.username || url.password) throw new Error("Enter the Railway HTTPS address without /api.");
+        const r = await fetch(`${backend}/health`, { signal: AbortSignal.timeout(15000) });
+        const info = await r.json();
+        if (!r.ok || info.service !== "moviemax-relworx" || !info.configured) throw new Error("Complete the Railway Variables and allowed website addresses first.");
+      }
+      await saveSetting("endpoints", { ...end, payment_backend_url: backend });
+      await savePaymentSetting("payment", { backend_url: backend });
+    },
     onSuccess: () => {
       toast.success("Settings saved");
       void qc.invalidateQueries({ queryKey: ["endpoints"] });
@@ -189,15 +203,22 @@ export function SettingsTab() {
         <div className="space-y-3">
           <label className="block">
             <span className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold opacity-70">
-              <Link2 className="size-3.5" /> Payment backend URL
+              <Link2 className="size-3.5" /> Uganda Relworx Railway address
             </span>
             <input
               className={softField}
-              placeholder="https://pay.example.com/api"
+              placeholder="https://your-service.up.railway.app"
               value={end.payment_backend_url}
               onChange={(e) => setEnd({ ...end, payment_backend_url: e.target.value })}
             />
           </label>
+          <Button type="button" variant="outline" onClick={async () => {
+            const uid = getFbAuth().currentUser?.uid;
+            if (!uid) return;
+            await navigator.clipboard.writeText(uid);
+            toast.success("Administrator user ID copied for Railway ADMIN_UIDS");
+          }}><Copy className="size-4" /> Copy my administrator ID</Button>
+          <p className="break-all text-xs text-muted-foreground">Current Relworx address: {paymentBackend()}</p>
           <label className="flex items-center justify-between gap-3 rounded-2xl bg-white/65 px-4 py-3">
             <span className="flex items-center gap-2 text-[13px] font-semibold">
               <DatabaseZap className="size-4" /> Save all content from API to the database

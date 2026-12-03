@@ -13,6 +13,14 @@ const DocChat = lazy(() => import("@/components/dev/DocChat"));
 const FILE = "MOVIEMAX-API-Guide";
 
 export const Route = createFileRoute("/doc")({
+  head: () => ({ meta: [
+    { title: "MOVIE MAX Developer Documentation" },
+    { name: "description", content: "Developer reference for the MOVIE MAX catalog and media API." },
+    { property: "og:title", content: "MOVIE MAX Developer Documentation" },
+    { property: "og:description", content: "Explore MOVIE MAX API authentication, catalog data and media endpoints." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   loader: () => getSiteOrigin(),
   component: DocLayout,
 });

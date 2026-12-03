@@ -7,6 +7,11 @@ import { primeSetting } from "@/lib/app-settings";
 import { PAYMENT_KEEPALIVE_MS, paymentBackend } from "@/lib/relworx";
 
 describe("payment backend", () => {
+  it("accepts a newly deployed Railway backend", () => {
+    primeSetting("payment", { backend_url: "https://moviemax-new.up.railway.app/" });
+    expect(paymentBackend()).toBe("https://moviemax-new.up.railway.app");
+    primeSetting("payment", {});
+  });
   it("uses the Nexus backend by default", () => {
     expect(paymentBackend()).toBe("https://payment.nexusplatformafrica.workers.dev");
   });

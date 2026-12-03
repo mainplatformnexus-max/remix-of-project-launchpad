@@ -1,4 +1,8 @@
 import { cachedSetting } from "./app-settings";
+import { getFbAuth } from "./firebase";
+import { mobileMoneyProvider, validateUgandaAmount } from "./payment-routing";
+import { pawaPayDeposit, pawaPayDepositStatus, pawaPayPayoutStatus } from "./pawapay.functions";
+import { adminProviderPayout } from "./admin-money.functions";
 import {
   COUNTRIES,
   DEFAULT_COUNTRY,
@@ -24,7 +28,6 @@ const RETIRED_BACKENDS = [
   "function-bun-production-8264",
   "function-bun-production-9a7c",
   "function-bun-production-ab6c",
-  "up.railway.app",
   "relworx-payments.totalum-project.com",
 ];
 
@@ -68,9 +71,13 @@ export type DepositInput = {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function railway(method: "GET" | "POST", path: string, body?: unknown): Promise<any> {
+  const user = getFbAuth().currentUser;
+  if (!user) throw new Error("Please sign in before making a payment.");
+  const token = await user.getIdToken();
   const res = await fetch(`${paymentBackend()}${path}`, {
+    signal: AbortSignal.timeout(35_000),
     method,
-    headers: { "content-type": "application/json", accept: "application/json" },
+    headers: { "content-type": "application/json", accept: "application/json", authorization: `Bearer ${token}` },
     body: body === undefined ? null : JSON.stringify(body),
   });
   const json: any = await res.json().catch(() => ({}));
@@ -81,9 +88,16 @@ async function railway(method: "GET" | "POST", path: string, body?: unknown): Pr
 
 /** Mobile money through Relworx via the Railway payments backend. */
 export const relworx = {
-  /** Deposits (customer payments) run through pawaPay on the server. */
+  api: railway,
+  validate: (msisdn: string) => railway("POST", "/api/validate", { msisdn: normalizeMsisdn(msisdn) }),
+  /** Uganda uses Relworx exclusively; other countries stay on pawaPay. */
   deposit: async (input: DepositInput): Promise<any> => {
-    const { pawaPayDeposit } = await import("./pawapay.functions");
+    const phone = normalizeMsisdn(input.msisdn);
+    const currency = input.currency ?? CURRENCY_CODE;
+    if (mobileMoneyProvider(phone, currency) === "relworx") {
+      validateUgandaAmount(input.amount);
+      return railway("POST", "/api/deposit", { ...input, msisdn: phone, currency });
+    }
     return pawaPayDeposit({
       data: {
         phone: normalizeMsisdn(input.msisdn),
@@ -95,17 +109,26 @@ export const relworx = {
       },
     });
   },
-  withdraw: (input: DepositInput): Promise<any> =>
-    railway("POST", "/api/withdraw", {
-      msisdn: normalizeMsisdn(input.msisdn),
-      amount: input.amount,
-      currency: input.currency ?? CURRENCY_CODE,
-      reference: input.reference,
-      description: input.description ?? "MOVIE MAX payout",
-    }),
+  withdraw: async (input: DepositInput): Promise<any> => {
+    const msisdn = normalizeMsisdn(input.msisdn);
+    const currency = input.currency ?? CURRENCY_CODE;
+    if (mobileMoneyProvider(msisdn, currency) === "relworx") {
+      validateUgandaAmount(input.amount);
+      return railway("POST", "/api/withdraw", { ...input, msisdn, currency });
+    }
+    const user = getFbAuth().currentUser;
+    if (!user) throw new Error("Please sign in again.");
+    const result = await adminProviderPayout({ data: { provider: "pawapay", idToken: await user.getIdToken(), phone: msisdn, amount: input.amount, currency, ...(input.description ? { note: input.description } : {}) } });
+    if (!result.ok) throw new Error(result.message);
+    return { ...result, internal_reference: result.reference };
+  },
   requestStatus: async (id: string, _kind: "deposits" | "payouts" = "deposits"): Promise<any> => {
     if (/^[0-9a-f-]{36}$/i.test(id)) {
-      const { pawaPayDepositStatus } = await import("./pawapay.functions");
+      if (_kind === "payouts") {
+        const user = getFbAuth().currentUser;
+        if (!user) throw new Error("Please sign in again.");
+        return pawaPayPayoutStatus({ data: { id, idToken: await user.getIdToken() } });
+      }
       return pawaPayDepositStatus({ data: { id } });
     }
     return railway("GET", `/api/request-status?internal_reference=${encodeURIComponent(id)}`);
@@ -161,28 +184,18 @@ const pickArray = (payload: any): any[] => {
   return [];
 };
 
-/** Mobile money transactions from the app ledger . */
+/** Actual provider history, not the site's local ledger. */
 export async function listRelworxTransactions(): Promise<RelworxTx[]> {
-  const { fdb } = await import("./fdb");
-  const { data } = await fdb.from("luo_transactions").select("*");
-  const rows = pickArray(data).filter((r) => r?.internal_reference && (r?.method === "mobile_money" || r?.kind === "withdraw"));
-  return rows
-    .map((r, i) => {
-      const raw = String(r?.status ?? "pending");
-      const status = SUCCESS.test(raw) ? "success" : FAILED.test(raw) ? "failed" : raw.toLowerCase();
-      return {
-        id: String(r?.id ?? `pp-${i}`),
-        reference: String(r?.reference ?? "—"),
-        internal_reference: r?.internal_reference ? String(r.internal_reference) : null,
-        msisdn: r?.msisdn ? String(r.msisdn) : null,
-        amount: Number(r?.amount ?? 0) || 0,
-        currency: String(r?.currency ?? CURRENCY_CODE),
-        status,
-        kind: String(r?.kind ?? "payment"),
-        created_at: String(r?.created_at ?? new Date().toISOString()),
-      };
-    })
-    .sort((x, y) => (x.created_at < y.created_at ? 1 : -1));
+  const payload = await railway("GET", "/api/transactions");
+  return pickArray(payload).map((r, i) => ({
+    id: String(r.internal_reference ?? r.customer_reference ?? `relworx-${i}`),
+    reference: String(r.customer_reference ?? "—"),
+    internal_reference: r.internal_reference ? String(r.internal_reference) : null,
+    msisdn: r.msisdn ? String(r.msisdn) : null,
+    amount: Number(r.amount ?? 0), currency: String(r.currency ?? "UGX"),
+    status: readStatus(r).status, kind: String(r.transaction_type ?? "collection"),
+    created_at: String(r.created_at ?? ""),
+  })).filter((r) => r.currency === "UGX");
 }
 
 export type WithdrawResult = {
@@ -280,6 +293,6 @@ export async function walletBalance(currency = CURRENCY_CODE): Promise<number | 
 /** Live balance for every supported country wallet. */
 export async function allWalletBalances(): Promise<CurrencyBalance[]> {
   return Promise.all(
-    COUNTRIES.map(async (c) => ({ currency: c.currency, country: c.name, flag: c.flag, balance: await walletBalance(c.currency) })),
+    COUNTRIES.filter((c) => c.code === "UG").map(async (c) => ({ currency: c.currency, country: c.name, flag: c.flag, balance: await walletBalance(c.currency) })),
   );
 }

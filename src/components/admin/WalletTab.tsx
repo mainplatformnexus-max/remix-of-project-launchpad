@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { RelworxProducts } from "./RelworxProducts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowDownToLine, Wallet, TrendingUp, Receipt, Download, Search, Smartphone, CreditCard, RefreshCw, Clock, Undo2 } from "lucide-react";
 import { db as supabase } from "@/lib/db";
 import { fullDate, money, seriesByDay } from "@/lib/admin";
-import { allWalletBalances, sendWithdrawal } from "@/lib/relworx";
+import { allWalletBalances, sendWithdrawal, listRelworxTransactions } from "@/lib/relworx";
 import { adminProviderBalances, adminProviderPayout, adminProviderTransactions, adminRefund } from "@/lib/admin-money.functions";
 import { COUNTRIES, countryByCurrency, formatAmount, normalizeFor } from "@/lib/countries";
 import { downloadCsv, toCsv } from "@/lib/admin-insights";
@@ -27,7 +28,8 @@ type Tx = {
 };
 
 
-type Provider = "pawapay" | "whop" | "paypal";
+type Provider = "relworx" | "pawapay" | "whop" | "paypal";
+type OtherProvider = Exclude<Provider, "relworx">;
 type ProviderBalance = { currency: string; available: number; pending?: number | undefined; label?: string | undefined };
 type ProviderState = { ok: boolean; balances: ProviderBalance[]; message?: string | undefined; needsApproval?: boolean | undefined };
 
@@ -45,7 +47,7 @@ async function loadWallet() {
   return { tx: (tx.data ?? []) as Tx[], wd: wd.data ?? [] };
 }
 
-const PROVIDER_NAME: Record<Provider, string> = { pawapay: "Mobile money · pawaPay", whop: "Card · Whop", paypal: "PayPal" };
+const PROVIDER_NAME: Record<Provider, string> = { relworx: "Uganda mobile money · Relworx", pawapay: "Mobile money · pawaPay", whop: "Card · Whop", paypal: "PayPal" };
 
 type LiveTx = {
   provider: Provider;
@@ -74,7 +76,7 @@ export function WalletTab() {
   const q = useQuery({ queryKey: ["admin-wallet"], queryFn: loadWallet });
   const [openTx, setOpenTx] = useState<LiveTx | null>(null);
   const [wdOpen, setWdOpen] = useState(false);
-  const [payout, setPayout] = useState<Provider | null>(null);
+  const [payout, setPayout] = useState<OtherProvider | null>(null);
   const [form, setForm] = useState({ phone: "", amount: "", reason: "", currency: "UGX" });
   const [search, setSearch] = useState("");
   const [statusF, setStatusF] = useState<"all" | LiveTx["status"]>("all");
@@ -110,9 +112,13 @@ export function WalletTab() {
     staleTime: 30_000,
   });
   const lists = liveQ.data?.ok ? liveQ.data : null;
-  const live: LiveTx[] = lists
-    ? ([...lists.pawapay.tx, ...lists.whop.tx, ...lists.paypal.tx] as LiveTx[]).sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-    : [];
+  const relworxQ = useQuery({ queryKey: ["relworx-transactions"], queryFn: listRelworxTransactions, retry: 1, refetchInterval: 60_000 });
+  const relworxLive: LiveTx[] = (relworxQ.data ?? []).map(t => ({
+    provider: "relworx", id: t.internal_reference ?? t.reference, amount: t.amount, currency: t.currency,
+    status: t.status === "success" ? "paid" : t.status === "failed" ? "failed" : "pending",
+    rawStatus: t.status, created_at: t.created_at, who: t.msisdn ?? "—", detail: `${t.kind} · ${t.reference}`, refundable: false,
+  }));
+  const live: LiveTx[] = [...relworxLive, ...(lists ? [...lists.pawapay.tx, ...lists.whop.tx, ...lists.paypal.tx] as LiveTx[] : [])].sort((a,b) => a.created_at < b.created_at ? 1 : -1);
 
   const payoutCountry = countryByCurrency(form.currency);
   const payoutBalance = balances.data?.find((b) => b.currency === form.currency)?.balance ?? null;
@@ -135,7 +141,7 @@ export function WalletTab() {
   });
 
   const refreshMoney = () => {
-    for (const k of ["admin-wallet", "admin-overview", "relworx-balance", "relworx-balances", "provider-balances", "provider-transactions"])
+    for (const k of ["admin-wallet", "admin-overview", "relworx-balance", "relworx-balances", "provider-balances", "provider-transactions", "relworx-transactions", "relworx-products"])
       void qc.invalidateQueries({ queryKey: [k] });
   };
 
@@ -176,6 +182,7 @@ export function WalletTab() {
 
   const refund = useMutation({
     mutationFn: async (t: LiveTx) => {
+      if (t.provider === "relworx") throw new Error("Relworx has no documented refund endpoint. Use a confirmed withdrawal instead.");
       const res = await adminRefund({ data: { idToken: await idToken(), provider: t.provider, id: t.id } });
       if (!res.ok) throw new Error(res.message);
       return res;
@@ -192,7 +199,7 @@ export function WalletTab() {
   const svcError = services.data && !services.data.ok ? services.data.error : services.error instanceof Error ? services.error.message : null;
   const liveError = liveQ.data && !liveQ.data.ok ? liveQ.data.error : liveQ.error instanceof Error ? liveQ.error.message : null;
   const providerNotes = lists
-    ? (["pawapay", "whop", "paypal"] as Provider[])
+    ? (["pawapay", "whop", "paypal"] as OtherProvider[])
         .map((p) => ({ p, l: lists[p] as LiveList }))
         .filter((x) => !x.l.ok && x.l.message)
     : [];
@@ -251,7 +258,7 @@ export function WalletTab() {
             }}
             onWithdraw={() => setWdOpen(true)}
           />
-          {(["pawapay", "whop", "paypal"] as Provider[]).map((p) => (
+          {(["pawapay", "whop", "paypal"] as OtherProvider[]).map((p) => (
             <ServiceCard
               key={p}
               name={PROVIDER_NAME[p]}
@@ -273,13 +280,14 @@ export function WalletTab() {
           title="Live transactions"
           action={
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] opacity-60">{liveQ.isLoading ? "asking providers…" : `${shown.length}/${live.length} from pawaPay, Whop & PayPal`}</span>
+              <span className="text-[11px] opacity-60">{liveQ.isLoading ? "asking providers…" : `${shown.length}/${live.length} from Relworx, pawaPay, Whop & PayPal`}</span>
               <button type="button" onClick={exportCsv} className="flex items-center gap-1 rounded-full bg-paypal-mist px-2.5 py-1 text-[11px] font-bold text-paypal-navy ring-1 ring-black/5">
                 <Download className="size-3" /> CSV
               </button>
             </div>
           }
         >
+          {relworxQ.error && <p className="mb-2 text-sm text-destructive">Relworx: {relworxQ.error instanceof Error ? relworxQ.error.message : "Transactions unavailable"}</p>}
           {liveError && <p className="mb-2 rounded-xl bg-paypal-mist px-3 py-2 text-[12px] text-paypal-navy">{liveError}</p>}
           {providerNotes.map(({ p, l }) => (
             <p key={p} className="mb-1.5 rounded-xl bg-paypal-mist px-3 py-1.5 text-[11.5px] text-paypal-navy">
@@ -298,10 +306,10 @@ export function WalletTab() {
             ))}
           </div>
           <div className="mb-2 flex flex-wrap gap-1.5">
-            {(["all", "pawapay", "whop", "paypal"] as const).map((p) => (
+            {(["all", "relworx", "pawapay", "whop", "paypal"] as const).map((p) => (
               <button key={p} type="button" onClick={() => setProviderF(p)} className={chipBtn(providerF === p)}>
                 {p === "all" ? "Every service" : PROVIDER_NAME[p]}
-                {p !== "all" && lists ? ` (${(lists[p] as LiveList).tx.length})` : ""}
+                {p === "relworx" ? ` (${relworxLive.length})` : p !== "all" && lists ? ` (${(lists[p] as LiveList).tx.length})` : ""}
               </button>
             ))}
           </div>
@@ -317,7 +325,7 @@ export function WalletTab() {
                   className="flex w-full items-center gap-2.5 rounded-xl bg-paypal-mist px-2.5 py-2 text-left text-[12.5px] text-paypal-navy transition hover:brightness-[0.98]"
                 >
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-paypal-blue text-paypal-foreground">
-                    {t.provider === "whop" ? <CreditCard className="size-4" /> : t.provider === "pawapay" ? <Smartphone className="size-4" /> : <span className="text-[10px] font-black">PP</span>}
+                    {t.provider === "whop" ? <CreditCard className="size-4" /> : (t.provider === "pawapay" || t.provider === "relworx") ? <Smartphone className="size-4" /> : <span className="text-[10px] font-black">PP</span>}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold">{t.who}</span>
@@ -414,7 +422,7 @@ export function WalletTab() {
             }}
           >
             <div className="flex flex-wrap gap-1.5">
-              {COUNTRIES.map((c) => (
+              {COUNTRIES.filter((c) => c.code === "UG").map((c) => (
                 <button key={c.code} type="button" onClick={() => setForm({ ...form, currency: c.currency })} className={chipBtn(form.currency === c.currency)}>
                   {c.flag} {c.currency}
                 </button>
@@ -430,6 +438,8 @@ export function WalletTab() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <RelworxProducts />
 
       <PayoutDialog
         provider={payout}
@@ -502,7 +512,7 @@ function PayoutDialog({
   onClose,
   onDone,
 }: {
-  provider: Provider | null;
+  provider: OtherProvider | null;
   state: ProviderState | undefined;
   methods: { id: string; label: string; currency: string; isDefault: boolean }[];
   onClose: () => void;
@@ -524,6 +534,7 @@ function PayoutDialog({
       let to = "";
       let res;
       if (provider === "pawapay") {
+        if (currency === "UGX" || /^\+?256/.test(f.phone)) throw new Error("Use the Uganda Relworx wallet for this withdrawal.");
         if (!f.phone.trim()) throw new Error("Phone number is required");
         to = normalizeFor(f.phone, countryByCurrency(currency));
         res = await adminProviderPayout({ data: { ...base, provider, phone: to } });

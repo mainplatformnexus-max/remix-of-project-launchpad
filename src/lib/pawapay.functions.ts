@@ -37,3 +37,13 @@ export const pawaPayNetworks = createServerFn({ method: "GET" })
       return null;
     }
   });
+
+/** Payout status is private administrator data, unlike a customer deposit. */
+export const pawaPayPayoutStatus = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id: z.string().uuid(), idToken: z.string().min(20).max(12000) }).parse(d))
+  .handler(async ({ data }) => {
+    const { requireAdmin } = await import("./admin-guard.server");
+    await requireAdmin(data.idToken);
+    const { payoutStatus } = await import("./pawapay.server");
+    return payoutStatus(data.id);
+  });

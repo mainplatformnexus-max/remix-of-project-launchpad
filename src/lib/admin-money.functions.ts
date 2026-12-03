@@ -53,6 +53,8 @@ export const adminProviderPayout = createServerFn({ method: "POST" })
     }
     const m = await import("./admin-money.server");
     try {
+      if (data.provider === "pawapay" && (data.currency.toUpperCase() === "UGX" || /^\+?256/.test(data.phone)))
+        throw new Error("Use the Uganda Relworx wallet for this withdrawal.");
       if (data.provider === "pawapay")
         return await m.pawaPayPayout({ phone: data.phone, amount: data.amount, currency: data.currency, note: data.note });
       if (data.provider === "whop")

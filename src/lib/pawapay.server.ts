@@ -65,6 +65,8 @@ export async function resolveProvider(phone: string, chosen?: string): Promise<{
 }
 
 export async function startDeposit(input: { phone: string; amount: number; currency: string; reference: string; description?: string | undefined; provider?: string | undefined }) {
+  if (countryFromPhone(input.phone)?.code === "UG" || input.currency.toUpperCase() === "UGX")
+    throw new Error("Uganda mobile money must use Relworx.");
   const { provider, phoneNumber } = await resolveProvider(input.phone, input.provider);
   const depositId = crypto.randomUUID();
   const r = await call("POST", "/v2/deposits", {
@@ -92,4 +94,8 @@ export function mapDepositStatus(r: any): { status: "success" | "failed" | "pend
 
 export async function depositStatus(depositId: string) {
   return mapDepositStatus(await call("GET", `/v2/deposits/${encodeURIComponent(depositId)}`));
+}
+
+export async function payoutStatus(id: string) {
+  return mapDepositStatus(await call("GET", `/v2/payouts/${encodeURIComponent(id)}`));
 }

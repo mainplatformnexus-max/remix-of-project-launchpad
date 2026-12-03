@@ -7,3 +7,5 @@
 - Music-page hero slides come from `music_hero_slides` (paid artist features with `expires_at`, free admin slides with null expiry) plus newest tracks; the hero payment is a Relworx deposit charged and polled in `music.ts` before the slide is written. Why: a slide must never appear without confirmed money.
 - Public music surfaces use `listPublicTracks` (hides blocked artists); the admin Artists tab blocks/unblocks, deletes an artist with all their tracks/listens/slides, and features any track on the hero free. Why: admin moderation must not need code changes.
 - MovieBox web requests send `x-vip-restrict: 0`; with `1` plus a browser User-Agent the API marks 720p/1080p as vipLocked and they get filtered out.
+
+- Payment routing is centralized in payment-routing.ts: customer country/currency selects the provider, and the Railway service verifies Firebase signatures plus explicit administrator UIDs; why: country rules and payout security must hold outside the browser.
