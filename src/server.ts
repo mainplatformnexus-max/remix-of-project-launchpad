@@ -69,7 +69,7 @@ function withEdgeCache(request: Request, response: Response): Response {
  * event fires. wrangler.jsonc deliberately has no cron triggers (free
  * Cloudflare accounts allow only 5), so this only runs if one is added by hand.
  */
-const PAYMENT_BACKEND_HEALTH = "https://payment.nexusplatformafrica.workers.dev/health";
+const PAYMENT_BACKEND_HEALTH = "https://function-bun-production-3a2e5d3d.up.railway.app/health";
 
 async function keepPaymentBackendAwake() {
   const started = Date.now();

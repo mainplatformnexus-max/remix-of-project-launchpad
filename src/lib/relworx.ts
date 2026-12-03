@@ -15,7 +15,7 @@ import {
 
 export type PaymentSettings = { backend_url?: string };
 
-export const DEFAULT_PAYMENT_BACKEND = "https://payment.nexusplatformafrica.workers.dev";
+export const DEFAULT_PAYMENT_BACKEND = "https://function-bun-production-3a2e5d3d.up.railway.app";
 
 /** How often the payments backend is pinged so it never falls asleep. */
 export const PAYMENT_KEEPALIVE_MS = 3000;
@@ -23,6 +23,7 @@ export const PAYMENT_KEEPALIVE_MS = 3000;
 /** Older deployments that must never be used again. */
 const RETIRED_BACKENDS = [
   "payment.bonto.run",
+  "payment.nexusplatformafrica.workers.dev",
   "function-bun-production-e268",
   "function-bun-production-038e6",
   "function-bun-production-8264",

@@ -13,17 +13,17 @@ describe("payment backend", () => {
     primeSetting("payment", {});
   });
   it("uses the Nexus backend by default", () => {
-    expect(paymentBackend()).toBe("https://payment.nexusplatformafrica.workers.dev");
+    expect(paymentBackend()).toBe("https://function-bun-production-3a2e5d3d.up.railway.app");
   });
 
   it("ignores an old Railway backend saved in settings", () => {
     primeSetting("payment", { backend_url: "https://function-bun-production-ab6c.up.railway.app" });
-    expect(paymentBackend()).toBe("https://payment.nexusplatformafrica.workers.dev");
+    expect(paymentBackend()).toBe("https://function-bun-production-3a2e5d3d.up.railway.app");
   });
 
   it("replaces payment.bonto.run even when saved in settings", () => {
     primeSetting("payment", { backend_url: "https://payment.bonto.run/" });
-    expect(paymentBackend()).toBe("https://payment.nexusplatformafrica.workers.dev");
+    expect(paymentBackend()).toBe("https://function-bun-production-3a2e5d3d.up.railway.app");
   });
 
   it("pings the backend every 3 seconds", () => {
@@ -34,6 +34,6 @@ describe("payment backend", () => {
 describe("retired Totalum backend", () => {
   it("is replaced even when saved in settings", () => {
     primeSetting("payment", { backend_url: "https://relworx-payments.totalum-project.com" });
-    expect(paymentBackend()).toBe("https://payment.nexusplatformafrica.workers.dev");
+    expect(paymentBackend()).toBe("https://function-bun-production-3a2e5d3d.up.railway.app");
   });
 });
